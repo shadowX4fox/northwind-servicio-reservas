@@ -26,7 +26,8 @@
 # closes — or is transferred, deleted or retitled — the architecture repository's architecture-escalations.yml dispatches
 # architecture-escalation-closed here (its SA_SERVICE_REPOS lists this repository); the hourly schedule is the fallback. The
 # recheck job runs no model and checks out nothing: review-check.js --recheck reads the escalations each open pull request's
-# review comment records for its head, asks GitHub for their state, and fails the status of a pull request one no longer covers.
+# review comment records for its head, asks GitHub for their state, and fails the status of a pull request one no longer covers;
+# a head with no status whose review runs all ended in startup_failure gets the status as an error naming the cause (#30).
 # On a self-hosted runner Claude never loads the runner user's ~/.claude: its step has a HOME and CLAUDE_CONFIG_DIR of its
 # own, where the action also installs its Bun; this job's own Bun has another (setup-bun writes $HOME/.bun).
 #
@@ -43,6 +44,13 @@
 #                                     posts as her App; the commit status stays GITHUB_TOKEN's
 #                                     — docs/RUN_TEAMS.md § Alia on GitHub
 #   branch protection: "Architecture review" required on the default branch
+#   Actions policy  a PUBLIC repository only: GitHub's default event policy blocks pull_request_target (enforced since
+#                   2026-12-02), and the review then ends in startup_failure with no job and no log. Settings → Actions →
+#                   Policies: a policy, enforcement Active, workflow path .github/workflows/architecture-review.yml, an event
+#                   rule allowing pull_request_target, repository_dispatch, schedule and workflow_dispatch — scoped to this
+#                   file, since an event allowlist blocks every event it does not name. It relaxes a GitHub protection: the
+#                   owner's decision; ci-setup.js service … --review reports it, and the recheck job marks a pull request
+#                   whose review never started (status error, the cause in its description)
 name: Architecture review
 
 on:
@@ -63,7 +71,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  SA_PLUGIN_REF: v11.4.0
+  SA_PLUGIN_REF: v11.10.2
   SA_PLUGIN_REPO: https://github.com/shadowx4fox/solutions-architect-skills.git
 
 jobs:
@@ -76,6 +84,7 @@ jobs:
       pull-requests: write         # the review comment gets the line that says why it failed
       issues: read
       statuses: write
+      actions: read                # a review run that never started (startup_failure) is told apart from one not yet run
     env:
       GH_TOKEN: ${{ github.token }}
       SA_DOC_LANGUAGE: ${{ vars.SA_DOC_LANGUAGE }}
