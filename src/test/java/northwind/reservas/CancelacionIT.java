@@ -12,6 +12,9 @@ class CancelacionIT extends PruebaDeIntegracion {
 
     private String codigo;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    io.micrometer.core.instrument.MeterRegistry metricas;
+
     @BeforeEach
     void reservaDelMiembro() {
         codigo = reservar(token("miembro-1"), "sala-c1", "2026-11-03", "10:00", "11:00").cuerpo().path("code").asText();
@@ -29,6 +32,28 @@ class CancelacionIT extends PruebaDeIntegracion {
         assertThat(r.cuerpo().has("cancellationReason")).isFalse();
         assertThat(estado()).isEqualTo("cancelled");
         assertThat(auditoria()).isEqualTo(1);
+    }
+
+    @Test
+    void laCancelacionSeCuentaPorSedeYRol() {
+        double miembro = canceladas("centro", "miembro");
+        double recepcion = canceladas("centro", "recepcion");
+        double norte = canceladas("norte", "miembro");
+
+        cancelar(token("miembro-1"), null);
+        String otra = reservar(token("miembro-1"), "sala-c1", "2026-11-03", "12:00", "13:00").cuerpo().path("code").asText();
+        Respuesta r = post("/v1/bookings/" + otra + "/cancel", tokenRecepcion("recepcionista-centro", "centro"),
+                Map.of("reason", "Mantenimiento de la sala"), Map.of());
+        assertThat(r.estado()).isEqualTo(200);
+
+        assertThat(canceladas("centro", "miembro")).isEqualTo(miembro + 1);
+        assertThat(canceladas("centro", "recepcion")).isEqualTo(recepcion + 1);
+        assertThat(canceladas("norte", "miembro")).isEqualTo(norte);
+    }
+
+    private double canceladas(String sede, String rol) {
+        var c = metricas.find("reservas.canceladas").tags("sede", sede, "rol", rol).counter();
+        return c == null ? 0 : c.count();
     }
 
     @Test

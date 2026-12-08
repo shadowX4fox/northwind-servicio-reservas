@@ -223,6 +223,16 @@ public class ServicioReservas {
         metricas.counter("reservas.rechazadas.superposicion", "sede", sede).increment();
     }
 
+    /**
+     * Spec § 7 (ADR-105): métrica de negocio de reservas canceladas, por sede y por rol de quien cancela
+     * (miembro o `recepcion`).
+     * TODO(architecture): el nombre de la métrica y sus etiquetas no están documentados (spec § 7,
+     * "Métrica de negocio de reservas canceladas, por sede y por rol de quien cancela").
+     */
+    private void contarCancelacion(String sede, String rol) {
+        metricas.counter("reservas.canceladas", "sede", sede, "rol", rol).increment();
+    }
+
     private Optional<Booking> respuestaGuardada(String miembro, UUID clave) {
         OffsetDateTime vigenteDesde = OffsetDateTime.now(reloj).minus(VIGENCIA_CLAVE);
         return repositorio.respuestaGuardada(miembro, clave, vigenteDesde).map(this::deJson);
@@ -304,6 +314,7 @@ public class ServicioReservas {
             repositorio.cancelar(codigo, solicitante.miembro(), instante, motivo);
             avisarDisponibilidad(sedeDeLaSala, reserva.inicio().toLocalDate());
             log.info("reserva cancelada: codigo={} sede={} recepcion={}", codigo, reserva.sede(), !esDueno);
+            contarCancelacion(reserva.sede(), esDueno ? "miembro" : "recepcion");
             return aBooking(new ReservaFila(
                     reserva.codigo(), reserva.salaId(), reserva.sede(), reserva.inicio(), reserva.fin(),
                     reserva.asunto(), reserva.miembro(), "cancelled", solicitante.miembro(), instante, motivo));
